@@ -55,7 +55,7 @@ occurrences. The default is unchanged so existing vocabularies are reproducible;
 ## Research evidence and limitations
 
 - [`experiments/`](experiments/README.md): activation vs. bigram surprisal vs. shuffled scores, compared at equal
-  characters per token (morpheme-boundary F1) and by downstream GRU BPB, on three Aozora Bunko slices.
+  characters per token (morpheme-boundary F1) and by downstream GRU BPB on Aozora Bunko (boundary F1: three training slices; BPB: one slice, three seeds).
 - Earlier history (RC2): 999,951 characters, 22,298 documents, 16,384 IDs, exact reference vocabulary/ID match and
   1,706/1,706 exact round trips. 1.0.0 changed only the version identifier relative to RC2. Frequency-aware DP improved
   validation BPB in nine paired short GRU runs, but BPE kept the best mean BPB.

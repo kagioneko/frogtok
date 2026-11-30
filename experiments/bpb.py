@@ -4,7 +4,7 @@ BPB はトークンの数え方に依存しない（総ビット / 総 UTF-8 バ
 語彙は compare.py と同じ作り方で、青空 slice 0（30万字）から作る。LM の学習データは同じ本文（--lm-chars 字）を
 同じ回数（--epochs）だけ読む＝「同じ文章量」で比べる。ステップ数はトークン数に応じて変わる（ログに残す）。
 """
-import argparse, json, math, os, random, time, sys
+import argparse, hashlib, json, math, os, random, time, sys
 from pathlib import Path
 
 import numpy as np
@@ -70,7 +70,15 @@ class GRULM(nn.Module):
         return self.head(self.proj(y)), state
 
 
-def evaluate(model, ids, nbytes, streams=16, seq=256):
+def predicted_bytes(tok, ids, streams=16):
+    """evaluate() が実際に予測するトークン（ids[1 : n*streams+1]）の UTF-8 バイト数の合計。"""
+    n = (len(ids) - 1) // streams
+    lens = np.array([len(tok.token_bytes(i)) for i in range(tok.vocab_size)], dtype=np.int64)
+    return int(lens[ids[1:n * streams + 1]].sum())
+
+
+def evaluate(model, ids, target_bytes, streams=16, seq=256):
+    """総ビット数 / 実際に予測したトークンのバイト数（target_bytes = predicted_bytes(...)）。"""
     model.eval()
     n = (len(ids) - 1) // streams
     x = torch.from_numpy(ids[:n * streams].reshape(streams, n))
@@ -80,9 +88,7 @@ def evaluate(model, ids, nbytes, streams=16, seq=256):
         for s in range(0, n, seq):
             logits, state = model(x[:, s:s + seq], state)
             total += F.cross_entropy(logits.reshape(-1, logits.size(-1)), y[:, s:s + seq].reshape(-1), reduction='sum').item()
-    # 端数（streams で割り切れなかった分）はバイト数を比例で割り引く
-    used = n * streams / (len(ids) - 1)
-    return total / math.log(2) / (nbytes * used)
+    return total / math.log(2) / target_bytes
 
 
 def main():
@@ -92,7 +98,7 @@ def main():
     ap.add_argument('--vocab', type=int, default=8192)
     ap.add_argument('--lm-chars', type=int, default=1_000_000)
     ap.add_argument('--valid-chars', type=int, default=100_000)
-    ap.add_argument('--epochs', type=float, default=2)
+    ap.add_argument('--epochs', type=float, default=4)
     ap.add_argument('--seq', type=int, default=128)
     ap.add_argument('--batch', type=int, default=32)
     ap.add_argument('--out', default='results/bpb_aozora.json')
@@ -105,13 +111,29 @@ def main():
     valid = load_docs('aozora', 'valid', 0, a.valid_chars)
     conds = a.conds.split(',')
     out_path = Path(a.out)
-    results = json.loads(out_path.read_text()) if out_path.exists() else {}
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    # 再開時は、結果に影響する設定と教材がすべて同じときだけ続きから足す
+    digest = lambda docs: hashlib.sha256('\n'.join(docs).encode('utf-8')).hexdigest()
+    import frogtok
+    config = {'format': 2, 'vocab': a.vocab, 'lm_chars': a.lm_chars, 'valid_chars': a.valid_chars,
+              'epochs': a.epochs, 'seq': a.seq, 'batch': a.batch, 'model': 'GRU d256 h512, AdamW 2e-3 OneCycle',
+              'tok_train_sha256': digest(tok_train), 'lm_train_sha256': digest(lm_train), 'valid_sha256': digest(valid),
+              'frogtok_version': frogtok.__version__,
+              'bpb_py_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+    if out_path.exists():
+        saved = json.loads(out_path.read_text())
+        if saved.get('config') != config:
+            raise SystemExit(f'{out_path} was written with different settings; use another --out')
+        results = saved['runs']
+    else:
+        results = {}
 
     t0 = time.time(); toks = build_tokenizers(tok_train, a.vocab, conds)
     print(f'tokenizers {time.time()-t0:.0f}s', flush=True)
     for name in conds:
         tok = toks[name]
         tr, _ = encode_stream(tok, lm_train); va, vb = encode_stream(tok, valid)
+        tb = predicted_bytes(tok, va)
         V = tok.vocab_size
         steps = int(a.epochs * len(tr) / (a.seq * a.batch))
         for seed in [int(s) for s in a.seeds.split(',')]:
@@ -129,12 +151,12 @@ def main():
                 logits, _ = model(xb)
                 loss = F.cross_entropy(logits.reshape(-1, V), yb.reshape(-1))
                 opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step()
-            bpb = evaluate(model, va, vb)
+            bpb = evaluate(model, va, tb)
             results[key] = {'cond': name, 'seed': seed, 'bpb': bpb, 'steps': steps, 'train_tokens': int(len(tr)),
-                            'valid_tokens': int(len(va)), 'valid_bytes': vb, 'chars_per_token_valid': sum(map(len, valid)) / len(va),
+                            'valid_tokens': int(len(va)), 'valid_bytes': vb, 'predicted_bytes': tb, 'chars_per_token_valid': sum(map(len, valid)) / len(va),
                             'vocab_size': V, 'seconds': time.time() - t0}
             print(f'{key} bpb={bpb:.4f} steps={steps} {time.time()-t0:.0f}s', flush=True)
-            out_path.write_text(json.dumps(results, ensure_ascii=False, indent=1))
+            out_path.write_text(json.dumps({'config': config, 'runs': results}, ensure_ascii=False, indent=1))
     print('done')
 
 

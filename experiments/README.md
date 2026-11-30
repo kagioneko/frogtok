@@ -28,7 +28,11 @@ by ranks to remove outliers).
 2. **Downstream BPB** (`bpb.py`): the same small GRU is trained on each tokenization and evaluated in bits per byte
    on held-out text. Every condition reads the same amount of text.
 
-## Results (Aozora Bunko, three 300,000-character slices)
+## Results (Aozora Bunko)
+
+- Boundary F1: vocabularies built from three disjoint 300,000-character training slices (`--slice 0,1,2`), all
+  evaluated on the same validation text (the first 100,000 characters of the validation split).
+- BPB: vocabularies built from slice 0 only; the GRU is trained with three seeds.
 
 ### Boundary F1 difference at equal characters per token (`rank`, mean of 3 slices)
 
@@ -54,14 +58,14 @@ validation characters, three seeds.
 
 | Condition | Mean BPB | vs A (seeds 0/1/2) |
 |---|---|---|
-| C bigram rank w5 skip | 1.6749 | −0.010 (−0.004/−0.012/−0.014) |
-| C bigram rank w5 | 1.6760 | −0.009 (−0.006/−0.015/−0.007) |
-| B frog std w1 (FrogTok default) | 1.6824 | −0.003 (−0.000/−0.001/−0.006) |
-| B frog std w1 skip | 1.6839 | −0.001 (−0.001/−0.002/−0.001) |
+| C bigram rank w5 skip | 1.6749 | −0.010 (−0.004/−0.012/−0.013) |
+| C bigram rank w5 | 1.6760 | −0.009 (−0.006/−0.014/−0.006) |
+| B frog std w1 (FrogTok default) | 1.6824 | −0.002 (−0.000/−0.001/−0.006) |
+| B frog std w1 skip | 1.6838 | −0.001 (−0.001/−0.002/−0.001) |
 | A none | 1.6849 | 0 |
 | B frog rank w5 | 1.6879 | +0.003 |
 | B frog rank w5 skip | 1.6919 | +0.007 |
-| D shuffled rank w5 | 1.6975 | +0.013 |
+| D shuffled rank w5 | 1.6976 | +0.013 |
 | D shuffled rank w5 skip | 1.6989 | +0.014 |
 
 ## Conclusions
@@ -69,8 +73,9 @@ validation characters, three seeds.
 - On this corpus and these measures, frog-activation guidance showed no benefit: at the default it matches the
   BPE-like baseline, and stronger guidance is worse.
 - The earlier "worse than shuffled" result came from the document-end defect, not from the activation itself.
-- Simple bigram-surprisal guidance beat A on boundary F1 and on BPB for every slice and seed (BPB −0.010).
-- The scale is small (300,000 characters for the vocabulary, 1,000,000 for the GRU, three runs). Other languages,
+- Simple bigram-surprisal guidance beat A on BPB for every seed (−0.010). On boundary F1, at weight 1 it had 0.02 fewer
+  characters per token than A but 0.014–0.022 higher F1 on every slice (rank scaling, either end policy).
+- The scale is small (300,000 characters per vocabulary, 1,000,000 for the GRU, three slices or seeds). Other languages,
   larger corpora and other LMs are untested.
 - On technical text (the author's own articles, 70,000 characters, one run) frog appeared to win once; that did not
   replicate on Aozora Bunko.
