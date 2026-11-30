@@ -3,7 +3,9 @@ from collections import Counter, defaultdict
 import numpy as np
 
 class OfficialFeatures:
-    def __init__(self, *, engine_factory=None, max_nodes=4096, max_len=5):
+    def __init__(self, *, engine_factory=None, max_nodes=4096, max_len=5, end_policy='one'):
+        if end_policy not in ('one','skip'): raise ValueError('invalid end_policy')
+        self.end_policy=end_policy
         self.factory=engine_factory
         self.max_nodes=max_nodes
         self.max_len=max_len
@@ -39,5 +41,6 @@ class OfficialFeatures:
             a=np.asarray(delta); r=a/(1+a)
             for i in range(len(t)):
                 for j in range(i+2,min(len(t),i+self.max_len)+1):
+                    if self.end_policy=='skip' and j==len(t): continue
                     p=t[i:j]; sums[p]+=(r[i]+(r[j] if j<len(t) else 1))/2-r[i+1:j].mean(); counts[p]+=1
         return {p:sums[p]/counts[p] for p in counts}

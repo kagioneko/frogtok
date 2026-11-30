@@ -4,12 +4,12 @@ from collections import defaultdict, Counter
 from pathlib import Path
 from . import _engine, _sparse
 
-def compute(corpus, path, *, normalization='none', max_len=8, chunk=1000, steps=None):
+def compute(corpus, path, *, normalization='none', max_len=8, chunk=1000, steps=None, end_policy='one'):
     if isinstance(corpus,str): raise TypeError('expected documents')
     ds=list(corpus)
-    if normalization not in ('none','max','l1') or type(max_len) is not int or max_len<1 or type(chunk) is not int or chunk<1 or (steps is not None and (type(steps) is not int or steps<1)): raise ValueError('invalid settings')
+    if normalization not in ('none','max','l1') or type(max_len) is not int or max_len<1 or type(chunk) is not int or chunk<1 or (steps is not None and (type(steps) is not int or steps<1)) or end_policy not in ('one','skip'): raise ValueError('invalid settings')
     for s in ds: s.encode('utf8')
-    h=hashlib.sha256(json.dumps([ds,normalization,max_len],ensure_ascii=False).encode())
+    h=hashlib.sha256(json.dumps([ds,normalization,max_len] if end_policy=='one' else [ds,normalization,max_len,end_policy],ensure_ascii=False).encode())
     for mod in (_engine,_sparse): h.update(Path(mod.__file__).read_bytes())
     h.update(Path(__file__).read_bytes()); sig=h.hexdigest(); p=Path(path)
     sums=defaultdict(float); counts=Counter(); n=0
@@ -27,6 +27,7 @@ def compute(corpus, path, *, normalization='none', max_len=8, chunk=1000, steps=
             a=_engine.deltas(t,ids,w,dst,w,normalization); r=a/(1+a)
             for i in range(len(t)):
                 for j in range(i+2,min(len(t),i+max_len)+1):
+                    if end_policy=='skip' and j==len(t): continue
                     k=t[i:j]; sums[k]+=(r[i]+(r[j] if j<len(t) else 1))/2-(r[i+1:j].mean() if max_len==5 else sum(r[i+1:j])/(j-i-1)); counts[k]+=1
         n=end; loops+=1
         with tempfile.NamedTemporaryFile(mode='w',encoding='utf8',dir=p.parent,delete=False) as f:

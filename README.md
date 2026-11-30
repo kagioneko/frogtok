@@ -1,10 +1,10 @@
-# FrogTok 1.0.0
+# FrogTok 1.1.0
 
 A reversible, independent research tokenizer derived from CSE-Frog experiments. [日本語](README.ja.md)
 
 ## Install and use
 
-Python 3.9+ and NumPy 1.24+. Install from source with `pip install .`, or install the supplied wheel with `pip install dist/frogtok_research-1.0.0-py3-none-any.whl`.
+Python 3.9+ and NumPy 1.24+. Install from source with `pip install .`.
 
 ```python
 from frogtok import FrogTok
@@ -38,8 +38,14 @@ while True:
 
 Use the same ordered documents and settings on restart. Vocabulary is fitted only at completion. Use trusted local JSON checkpoints and a single writer per path. Cache data are not authenticated; the graph and corpus are reconstructed on each invocation. Caching requires the built-in sparse backend.
 
+## Document-end handling (1.1.0)
+
+`FrogTok(..., end_policy='one')` (default) keeps the 1.0.0 behaviour: a candidate that ends at the end of a document
+uses 1 as its right-boundary signal. This inflates document-final candidates. `end_policy='skip'` ignores those
+occurrences. The default is unchanged so existing vocabularies are reproducible; see `RELEASE_NOTES.md`.
+
 ## Research evidence and limitations
 
-Prior RC2 acceptance test: 999,951 characters, 22,298 documents, 16,384 IDs, exact reference vocabulary/ID match and 1,706/1,706 exact round trips. These are historical measurements, not a fresh million-character training run on 1.0.0. The final code change is the version identifier; see `RELEASE_NOTES.md`. Frequency-aware DP improved validation BPB in nine paired short GRU runs, but BPE retained the best mean BPB. The activation mechanism's independent benefit is unproven. Natural conversation generation was not demonstrated. No novelty, universal compression advantage or production-security claim is made. The implementation uses Python, and large training may require considerable memory.
+Prior RC2 acceptance test: 999,951 characters, 22,298 documents, 16,384 IDs, exact reference vocabulary/ID match and 1,706/1,706 exact round trips. These are historical measurements, not a fresh million-character training run on 1.0.0. 1.0.0 changed only the version identifier relative to RC2, and 1.1.0 adds an opt-in `end_policy`; see `RELEASE_NOTES.md`. Frequency-aware DP improved validation BPB in nine paired short GRU runs, but BPE retained the best mean BPB. The activation mechanism's independent benefit is unproven. Natural conversation generation was not demonstrated. No novelty, universal compression advantage or production-security claim is made. The implementation uses Python, and large training may require considerable memory.
 
 Run `python -m unittest discover -s tests` in the full research bundle. The source-only repository candidate excludes third-party-derived fixtures and dictionaries pending redistribution review; run its standalone smoke tests instead. No public license has been selected; do not interpret possession of this archive as a grant of redistribution rights.

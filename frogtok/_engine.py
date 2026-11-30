@@ -18,13 +18,14 @@ def deltas(t,ids,w,dst,weights,normalization="none"):
   if normalization=="max": a/=max(1.,float(a.max()))
   elif normalization=="l1": a/=max(1.,float(a.astype(float).sum()))
  return np.array(out)
-def features(ds,ids,w,normalization="none",max_len=5):
+def features(ds,ids,w,normalization="none",max_len=5,end_policy="one"):
  dst=np.argpartition(w,-3,axis=1)[:,-3:];weights=np.take_along_axis(w,dst,axis=1)
  sums=C.defaultdict(float);counts=C.Counter()
  for t in ds:
   a=deltas(t,ids,w,dst,weights,normalization);r=a/(1+a)
   for i in range(len(t)):
    for j in range(i+2,min(len(t),i+max_len)+1):
+    if end_policy=="skip" and j==len(t):continue
     p=t[i:j];sums[p]+=(r[i]+(r[j] if j<len(t) else 1))/2-(r[i+1:j].mean() if max_len==5 else sum(r[i+1:j])/(j-i-1));counts[p]+=1
  return {p:sums[p]/counts[p] for p in counts}
 def enc(t,v,max_len=5):

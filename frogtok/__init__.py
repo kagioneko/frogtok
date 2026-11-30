@@ -3,9 +3,9 @@ import codecs, json, math
 from collections import Counter
 from pathlib import Path
 from . import _engine
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 class FrogTok:
-    def __init__(self, vocab_size=768, activation_weight=1., feature_provider=None, *, normalization="none", max_len=8, supplement=True, encoder="dp", graph_backend="sparse", frequency_weight=0.1):
+    def __init__(self, vocab_size=768, activation_weight=1., feature_provider=None, *, normalization="none", max_len=8, supplement=True, encoder="dp", graph_backend="sparse", frequency_weight=0.1, end_policy="one"):
         if type(vocab_size) is not int or vocab_size < 256: raise ValueError('vocab_size >= 256 required')
         if not math.isfinite(activation_weight) or activation_weight < 0: raise ValueError('invalid weight')
         if normalization not in ("none","max","l1"): raise ValueError("invalid normalization")
@@ -14,6 +14,8 @@ class FrogTok:
         if type(supplement) is not bool: raise ValueError('invalid supplement')
         if graph_backend not in ('dense','sparse'): raise ValueError('invalid graph backend')
         if not math.isfinite(frequency_weight) or frequency_weight<0: raise ValueError('invalid frequency weight')
+        if end_policy not in ('one','skip'): raise ValueError('invalid end_policy')
+        self.end_policy=end_policy
         self.graph_backend=graph_backend; self.frequency_weight=frequency_weight; self._surprisal=None; self._weighted=None; self._cost_cache=None
         self.max_len=max_len; self.supplement=supplement; self.encoder=encoder
         self.normalization=normalization
@@ -36,8 +38,8 @@ class FrogTok:
             elif self.graph_backend=='sparse':
                 from ._sparse import graph
                 from ._features import features
-                ids,d,w,*_=graph(ds); feat=features(ds,ids,d,w,self.normalization,self.max_len)
-            else: feat=_engine.features(ds,*_engine.graph(ds),normalization=self.normalization,max_len=self.max_len)
+                ids,d,w,*_=graph(ds); feat=features(ds,ids,d,w,self.normalization,self.max_len,self.end_policy)
+            else: feat=_engine.features(ds,*_engine.graph(ds),normalization=self.normalization,max_len=self.max_len,end_policy=self.end_policy)
         from ._fit import fit_vocab
         self._v=fit_vocab(ds,self.budget,feat,self.weight,self.max_len,self.supplement)
         self._weighted=None; self._surprisal=None; self._cost_cache=None
@@ -49,7 +51,7 @@ class FrogTok:
         if self.provider is not None or self.graph_backend != 'sparse': raise ValueError('cache requires built-in sparse graph')
         if isinstance(corpus,str): raise TypeError('expected documents')
         ds=list(corpus)
-        n,total,feat=compute(ds,path,normalization=self.normalization,max_len=self.max_len,chunk=chunk,steps=steps)
+        n,total,feat=compute(ds,path,normalization=self.normalization,max_len=self.max_len,chunk=chunk,steps=steps,end_policy=self.end_policy)
         if feat is not None:
             self._v=fit_vocab(ds,self.budget,feat,self.weight,self.max_len,self.supplement)
             self._weighted=self._surprisal=self._cost_cache=None
@@ -84,12 +86,12 @@ class FrogTok:
             out.append(bytes([i]) if i<256 else inv[i].encode('utf-8'))
         return b''.join(out).decode('utf-8',errors='strict')
     def save(self,path):
-        Path(path).write_text(json.dumps({'version':4,'graph_backend':self.graph_backend,'frequency_weight':self.frequency_weight,'surprisal':self._surprisal,'max_len':self.max_len,'supplement':self.supplement,'encoder':self.encoder,'normalization':self.normalization,'budget':self.budget,'weight':self.weight,'vocab':self._v},ensure_ascii=False),encoding='utf-8')
+        Path(path).write_text(json.dumps({'version':4,'graph_backend':self.graph_backend,'frequency_weight':self.frequency_weight,'surprisal':self._surprisal,'max_len':self.max_len,'supplement':self.supplement,'encoder':self.encoder,'normalization':self.normalization,'budget':self.budget,'weight':self.weight,'end_policy':self.end_policy,'vocab':self._v},ensure_ascii=False),encoding='utf-8')
     @classmethod
     def load(cls,path):
         d=json.loads(Path(path).read_text(encoding='utf-8'))
         if d['version'] not in (1,2,3,4): raise ValueError('unsupported version')
-        t=cls(d['budget'],d['weight'],normalization=d.get('normalization','none'),max_len=d.get('max_len',5),supplement=d.get('supplement',False),encoder=d.get('encoder','dp'),graph_backend=d.get('graph_backend','dense'),frequency_weight=d.get('frequency_weight',.1)); v=d['vocab']
+        t=cls(d['budget'],d['weight'],normalization=d.get('normalization','none'),max_len=d.get('max_len',5),supplement=d.get('supplement',False),encoder=d.get('encoder','dp'),graph_backend=d.get('graph_backend','dense'),frequency_weight=d.get('frequency_weight',.1),end_policy=d.get('end_policy','one')); v=d['vocab']
         if any(not p or len(p)>t.max_len or type(i) is not int for p,i in v.items()) or sorted(v.values())!=list(range(256,256+len(v))) or 256+len(v)>t.budget: raise ValueError('invalid vocabulary')
         for p in v: p.encode('utf-8')
         t._v=v
