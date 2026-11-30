@@ -1,0 +1,101 @@
+# Experiment: does frog activation help build a vocabulary?
+
+[日本語](README.ja.md)
+
+FrogTok builds its vocabulary like BPE, by repeatedly merging the most frequent adjacent pair, but reorders merges
+by `count × exp(weight × score)`. The score comes from reading text with a CSE-Frog-style activation graph: a
+candidate scores high when activation changes sharply at both ends and little inside. These experiments test
+whether that score is useful.
+
+## Conditions
+
+Same corpus and vocabulary budget; only the score changes.
+
+| Condition | Score |
+|---|---|
+| A | none (weight 0, close to BPE) |
+| B | frog activation (FrogTok) |
+| C | character-bigram surprisal (a simple baseline) |
+| D | B's values shuffled across candidates (control) |
+
+Weights 1, 5 and 20. Two score scalings: `std` (C rescaled to B's standard deviation) and `rank` (scores replaced
+by ranks to remove outliers).
+
+## Measurements
+
+1. **Morpheme-boundary F1** (`compare.py`): token boundaries against janome morpheme boundaries. Shorter tokens raise
+   F1 by themselves, so conditions are **compared at equal characters per token** by interpolation (`analyze.py`).
+2. **Downstream BPB** (`bpb.py`): the same small GRU is trained on each tokenization and evaluated in bits per byte
+   on held-out text. Every condition reads the same amount of text.
+
+## Results (Aozora Bunko, three 300,000-character slices)
+
+### Boundary F1 difference at equal characters per token (`rank`, mean of 3 slices)
+
+| | 1.8 chars | 1.7 chars | 1.6 chars |
+|---|---|---|---|
+| B − C (1.0.0 scoring) | −0.023 | −0.028 | −0.026 |
+| B − D (1.0.0 scoring) | −0.009 | −0.013 | −0.016 |
+| B − C (`end_policy='skip'`) | −0.021 | −0.024 | −0.023 |
+| B − D (`end_policy='skip'`) | −0.001 | +0.003 | +0.003 |
+
+### The document-end defect
+
+When a candidate ends at the end of a document, the score uses a fixed 1 as its right-boundary value. Frog
+activation values have a median of about 0.5, so 1 is a large outlier (bigram values have a median of 0.84, so the
+effect there is smaller). Measured: 99% of the top 5,000 frog-scored candidates occurred only at document ends,
+versus 0.7% of all candidates. `end_policy='skip'` (1.1.0) ignores document-final occurrences. It removed the gap
+to the shuffled control, but frog still lost to the bigram baseline on all three slices.
+
+### Downstream BPB (lower is better)
+
+One-layer GRU (embedding 256, hidden 512), vocabulary 8,192, 1,000,000 training characters × 4 epochs, 100,000
+validation characters, three seeds.
+
+| Condition | Mean BPB | vs A (seeds 0/1/2) |
+|---|---|---|
+| C bigram rank w5 skip | 1.6749 | −0.010 (−0.004/−0.012/−0.014) |
+| C bigram rank w5 | 1.6760 | −0.009 (−0.006/−0.015/−0.007) |
+| B frog std w1 (FrogTok default) | 1.6824 | −0.003 (−0.000/−0.001/−0.006) |
+| B frog std w1 skip | 1.6839 | −0.001 (−0.001/−0.002/−0.001) |
+| A none | 1.6849 | 0 |
+| B frog rank w5 | 1.6879 | +0.003 |
+| B frog rank w5 skip | 1.6919 | +0.007 |
+| D shuffled rank w5 | 1.6975 | +0.013 |
+| D shuffled rank w5 skip | 1.6989 | +0.014 |
+
+## Conclusions
+
+- On this corpus and these measures, frog-activation guidance showed no benefit: at the default it matches the
+  BPE-like baseline, and stronger guidance is worse.
+- The earlier "worse than shuffled" result came from the document-end defect, not from the activation itself.
+- Simple bigram-surprisal guidance beat A on boundary F1 and on BPB for every slice and seed (BPB −0.010).
+- The scale is small (300,000 characters for the vocabulary, 1,000,000 for the GRU, three runs). Other languages,
+  larger corpora and other LMs are untested.
+- On technical text (the author's own articles, 70,000 characters, one run) frog appeared to win once; that did not
+  replicate on Aozora Bunko.
+
+## Reproducing
+
+The corpus is built with the scripts in [tiny-lm-growth](https://github.com/kagioneko/tiny-lm-growth) (335
+public-domain works by Natsume Soseki, Miyazawa Kenji and Akutagawa Ryunosuke). Neither the corpus nor any
+vocabulary trained on it is included here.
+
+```bash
+git clone https://github.com/kagioneko/tiny-lm-growth
+cd tiny-lm-growth
+python fetch_aozora.py && python corpus_aozora.py
+(cd data/aozora && sha256sum -c ../../aozora_sha256.txt)
+export FROGTOK_DATA=$PWD/data
+
+cd /path/to/frogtok
+pip install . janome          # the BPB test also needs torch
+cd experiments
+python compare.py --corpus aozora --slice 0 --train-chars 300000 --valid-chars 100000 \
+  --vocab 8192 --weights 1,5,20 --transform rank --end skip --out results/aozora_skip_rank_s0_v8192.json
+python analyze.py 'aozora_skip_rank_s?_v8192.json'
+python bpb.py --epochs 4 --conds A:none:0,B:std:1,C:rank:5:skip --out results/bpb_aozora.json
+```
+
+Use `--slice` 0, 1 and 2 for the three runs. `--end one` reproduces FrogTok 1.0.0 scoring.
+Environment: Python 3.12.3, NumPy 2.5.5, janome 0.5.2, PyTorch 2.13.0 (CPU).

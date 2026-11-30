@@ -1,5 +1,7 @@
 # 1.1.0
 
+Released under the MIT License, the same as CSE-Frog (`LICENSE`).
+
 Adds `end_policy` (`'one'` default, `'skip'`) to `FrogTok`, `fit_cached`, the dense backend and `OfficialFeatures`.
 The activation-to-vocabulary score uses the mean boundary signal at both ends of a candidate. At the end of a
 document there is no right boundary, and 1.0.0 substitutes the maximum value 1. Because the activation signal has a

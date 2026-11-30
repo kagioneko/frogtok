@@ -5,3 +5,7 @@ build/
 dist/
 .venv/
 features.json
+.env
+.env.*
+.claude/
+experiments/results/
