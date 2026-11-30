@@ -47,8 +47,8 @@ by ranks to remove outliers).
 
 When a candidate ends at the end of a document, the score uses a fixed 1 as its right-boundary value. Frog
 activation values have a median of about 0.5, so 1 is a large outlier (bigram values have a median of 0.84, so the
-effect there is smaller). Measured: 99% of the top 5,000 frog-scored candidates occurred only at document ends,
-versus 0.7% of all candidates. `end_policy='skip'` (1.1.0) ignores document-final occurrences. It removed the gap
+effect there is smaller). Measured: 97% of the top 5,000 frog-scored candidates occurred only at document ends,
+versus 0.6% of all candidates. `end_policy='skip'` (1.1.0) ignores document-final occurrences. It removed the gap
 to the shuffled control, but frog still lost to the bigram baseline on all three slices.
 
 ### Downstream BPB (lower is better)

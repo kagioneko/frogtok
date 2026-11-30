@@ -6,7 +6,7 @@ Adds `end_policy` (`'one'` default, `'skip'`) to `FrogTok`, `fit_cached`, the de
 The activation-to-vocabulary score uses the mean boundary signal at both ends of a candidate. At the end of a
 document there is no right boundary, and 1.0.0 substitutes the maximum value 1. Because the activation signal has a
 median of about 0.5, this makes document-final substrings dominate the highest scores (on a 300,000-character Aozora
-sample, 99% of the top 5,000 candidates occurred only at document ends, versus 0.7% overall). `'skip'` ignores
+sample, 97% of the top 5,000 candidates occurred only at document ends, versus 0.6% overall). `'skip'` ignores
 document-final occurrences, so candidates seen only there receive no activation score.
 
 The default stays `'one'`: with default settings 1.1.0 reproduces the 1.0.0 vocabulary exactly (checked on four
