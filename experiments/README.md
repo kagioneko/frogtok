@@ -46,7 +46,7 @@ by ranks to remove outliers).
 ### The document-end defect
 
 When a candidate ends at the end of a document, the score uses a fixed 1 as its right-boundary value. Frog
-activation values have a median of about 0.5, so 1 is a large outlier (bigram values have a median of 0.84, so the
+activation values have a median of about 0.5, so the fixed 1 sits far above the typical value (bigram values have a median of 0.84, so the
 effect there is smaller). Measured: 97% of the top 5,000 frog-scored candidates occurred only at document ends,
 versus 0.6% of all candidates. `end_policy='skip'` (1.1.0) ignores document-final occurrences. On boundary F1 it
 narrowed the gap to the shuffled control to −0.003…+0.005 per slice (no clear advantage either way; not a statistical
