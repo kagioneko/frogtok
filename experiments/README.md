@@ -48,13 +48,16 @@ by ranks to remove outliers).
 When a candidate ends at the end of a document, the score uses a fixed 1 as its right-boundary value. Frog
 activation values have a median of about 0.5, so 1 is a large outlier (bigram values have a median of 0.84, so the
 effect there is smaller). Measured: 97% of the top 5,000 frog-scored candidates occurred only at document ends,
-versus 0.6% of all candidates. `end_policy='skip'` (1.1.0) ignores document-final occurrences. It removed the gap
-to the shuffled control, but frog still lost to the bigram baseline on all three slices.
+versus 0.6% of all candidates. `end_policy='skip'` (1.1.0) ignores document-final occurrences. On boundary F1 it
+narrowed the gap to the shuffled control to −0.003…+0.005 per slice (no clear advantage either way; not a statistical
+equivalence test), but frog still lost to the bigram baseline on all three slices.
 
 ### Downstream BPB (lower is better)
 
-One-layer GRU (embedding 256, hidden 512), vocabulary 8,192, 1,000,000 training characters × 4 epochs, 100,000
-validation characters, three seeds.
+One-layer GRU (embedding 256, hidden 512), vocabulary 8,192 (built from slice 0), 100,000
+validation characters, three seeds. Every condition uses the same 1,000,000-character training text and trains on
+random windows for about four passes measured in tokens, so update counts and characters per window differ between
+conditions.
 
 | Condition | Mean BPB | vs A (seeds 0/1/2) |
 |---|---|---|
@@ -70,9 +73,11 @@ validation characters, three seeds.
 
 ## Conclusions
 
-- On this corpus and these measures, frog-activation guidance showed no benefit: at the default it matches the
-  BPE-like baseline, and stronger guidance is worse.
-- The earlier "worse than shuffled" result came from the document-end defect, not from the activation itself.
+- On this corpus and these measures, we could not confirm a benefit from frog-activation guidance: at the default it
+  is close to the BPE-like baseline, and stronger guidance is worse. (On BPB, stronger frog guidance was still better
+  than the shuffled control with the same settings.)
+- The earlier "worse than shuffled" boundary-F1 result came mainly from the document-end defect, not from the
+  activation itself.
 - Simple bigram-surprisal guidance beat A on BPB for every seed (−0.010). On boundary F1, at weight 1 it had 0.02 fewer
   characters per token than A but 0.014–0.022 higher F1 on every slice (rank scaling, either end policy).
 - The scale is small (300,000 characters per vocabulary, 1,000,000 for the GRU, three slices or seeds). Other languages,

@@ -13,8 +13,9 @@ The default stays `'one'`: with default settings 1.1.0 reproduces the 1.0.0 voca
 configurations). Saved tokenizers record `end_policy`; older files load as `'one'`. Feature caches written by 1.0.0 are
 invalidated because the cache signature includes the source code.
 
-In our comparison (matched characters per token, three corpus slices, and a small GRU BPB test), `'skip'` removed the
-gap to a shuffled-score control but did not outperform it or a simple character-bigram surprisal score. See the
+In our comparison (matched characters per token, three corpus slices, and a small GRU BPB test), `'skip'` narrowed the
+boundary-F1 gap to a shuffled-score control (no clear advantage either way) and did not outperform a simple
+character-bigram surprisal score. See the
 experiment notes before relying on either policy.
 
 # 1.0.0
