@@ -13,6 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fingerprint import code_fingerprint
 from compare import load_docs, ngram_surprisal, score_from_signal, match_std, to_rank
 from frogtok import FrogTok
 from frogtok._sparse import graph
@@ -114,12 +115,10 @@ def main():
     out_path.parent.mkdir(parents=True, exist_ok=True)
     # 再開時は、結果に影響する設定と教材がすべて同じときだけ続きから足す
     digest = lambda docs: hashlib.sha256('\n'.join(docs).encode('utf-8')).hexdigest()
-    import frogtok
     config = {'format': 2, 'vocab': a.vocab, 'lm_chars': a.lm_chars, 'valid_chars': a.valid_chars,
               'epochs': a.epochs, 'seq': a.seq, 'batch': a.batch, 'model': 'GRU d256 h512, AdamW 2e-3 OneCycle',
               'tok_train_sha256': digest(tok_train), 'lm_train_sha256': digest(lm_train), 'valid_sha256': digest(valid),
-              'frogtok_version': frogtok.__version__,
-              'bpb_py_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+              'code': code_fingerprint({'torch': torch.__version__})}
     if out_path.exists():
         saved = json.loads(out_path.read_text())
         if saved.get('config') != config:
